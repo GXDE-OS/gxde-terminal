@@ -1,3 +1,10 @@
+gxde-terminal (7.0.12-3) UNRELEASED; urgency=medium
+
+  * 不再把 XDG_CURRENT_DESKTOP 强制设为 Deepin，改为 GXDE；原逻辑会覆盖
+    会话的 GXDE，导致终端内启动的 DSH 等应用仍看到 Deepin
+
+ -- shenmo <shenmo@spark-app.store>  Sun, 29 Nov 2026 20:30:00 +0800
+
 gxde-terminal (7.0.12-2) UNRELEASED; urgency=medium
 
   [ CharOfString ]

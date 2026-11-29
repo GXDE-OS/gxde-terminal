@@ -188,8 +188,8 @@ int main(int argc, char *argv[])
     qCDebug(mainprocess) << "Application starting with arguments:" << QCoreApplication::arguments();
     if (checkImmutableMode())
         setenv("PWD", getenv("HOME"), 1);
-    if (!QString(qgetenv("XDG_CURRENT_DESKTOP")).toLower().startsWith("deepin")) {
-        setenv("XDG_CURRENT_DESKTOP", "Deepin", 1);
+    if (!QString(qgetenv("XDG_CURRENT_DESKTOP")).toLower().startsWith("gxde")) {
+        setenv("XDG_CURRENT_DESKTOP", "GXDE", 1);
     }
     // 应用计时
     QTime useTime;
