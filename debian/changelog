@@ -1,3 +1,10 @@
+gxde-terminal (7.0.12-4) UNRELEASED; urgency=medium
+
+  * 修复远程管理、自定义命令等侧边栏只有半透明底色、背后的终端内容依旧
+    清晰的问题；侧边栏现在会对身下的终端画面做磨砂模糊
+
+ -- shenmo <shenmo@spark-app.store>  Sat, 12 Dec 2026 18:40:00 +0800
+
 gxde-terminal (7.0.12-3) UNRELEASED; urgency=medium
 
   * 不再把 XDG_CURRENT_DESKTOP 强制设为 Deepin，改为 GXDE；原逻辑会覆盖
