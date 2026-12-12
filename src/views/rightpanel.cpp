@@ -9,6 +9,7 @@
 
 //dtk
 #include <DAnchors>
+#include <DBlurEffectWidget>
 #include <DTitlebar>
 
 #ifdef DTKWIDGET_CLASS_DSizeMode
@@ -34,23 +35,33 @@ RightPanel::RightPanel(QWidget *parent) : QWidget(parent)
     QWidget::hide();
     // Init theme panel.
     setFixedWidth(260);
+
+    // 侧边栏浮在终端之上，用 DTK 的窗口内模糊把它身下的终端画面做成磨砂玻璃
+    m_backdropBlur = new Dtk::Widget::DBlurEffectWidget(this);
+    m_backdropBlur->setObjectName("SidebarBackdropBlur");
+    m_backdropBlur->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_backdropBlur->setFocusPolicy(Qt::NoFocus);
+    m_backdropBlur->setBlendMode(Dtk::Widget::DBlurEffectWidget::InWindowBlend);
+    m_backdropBlur->setFull(true);
+    m_backdropBlur->setBlurEnabled(true);
+    m_backdropBlur->setRadius(24);
+    updateBackdropBlur(backdropMaskAlpha());
+
     auto tint = new QVariantAnimation(this);
     tint->setObjectName("SidebarColorTransition");
     tint->setDuration(220);
     tint->setEasingCurve(QEasingCurve::OutCubic);
-    setProperty("sidebarTint", DGuiApplicationHelper::instance()
-        ->themeType() == DGuiApplicationHelper::DarkType ? 72.0 : 18.0);
+    setProperty("sidebarTint", backdropMaskAlpha());
 
     connect(tint, &QVariantAnimation::valueChanged, this,
             [this](const QVariant &value) {
         setProperty("sidebarTint", value);
-        update();
+        updateBackdropBlur(value);
     });
 
     connect(DGuiApplicationHelper::instance(),
         &DGuiApplicationHelper::themeTypeChanged, this, [this, tint] {
-        const qreal target = DGuiApplicationHelper::instance()
-            ->themeType() == DGuiApplicationHelper::DarkType ? 72.0 : 18.0;
+        const qreal target = backdropMaskAlpha();
 
         if (tint->state() == QAbstractAnimation::Running && tint
                 ->endValue().toReal() == target) {
@@ -61,7 +72,7 @@ RightPanel::RightPanel(QWidget *parent) : QWidget(parent)
         if (!isVisible() || !style()->styleHint(QStyle::SH_Widget_Animate,
                 nullptr, this)) {
             setProperty("sidebarTint", target);
-            update();
+            updateBackdropBlur(target);
             return;
         }
         tint->setStartValue(property("sidebarTint").toReal());
@@ -97,6 +108,7 @@ void RightPanel::showAnim()
 
     QWidget::show();
     QWidget::raise();
+    resizeBackdropBlur();
 
     QRect rect = geometry();
     QRect windowRect = window()->geometry();
@@ -209,11 +221,43 @@ void RightPanel::hideEvent(QHideEvent *event)
     QWidget::hideEvent(event);
 }
 
+void RightPanel::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    resizeBackdropBlur();
+}
+
+int RightPanel::backdropMaskAlpha() const
+{
+    return DGuiApplicationHelper::instance()->themeType() == DGuiApplicationHelper::DarkType
+        ? 72 : 18;
+}
+
+void RightPanel::updateBackdropBlur(const QVariant &alpha)
+{
+    if (!m_backdropBlur)
+        return;
+
+    // 遮罩颜色与原来的纯色 tint 一致，透明度沿用侧边栏的主题切换动画
+    m_backdropBlur->setMaskColor(QColor(Qt::black));
+    const qreal value = alpha.isNull() ? property("sidebarTint").toReal() : alpha.toReal();
+    m_backdropBlur->setMaskAlpha(static_cast<quint8>(qBound(0, qRound(value), 255)));
+}
+
+void RightPanel::resizeBackdropBlur()
+{
+    if (!m_backdropBlur)
+        return;
+    // 左侧留出 1px 分隔线
+    m_backdropBlur->setGeometry(1, 0, qMax(0, width() - 1), height());
+    m_backdropBlur->lower();
+    m_backdropBlur->show();
+}
+
 void RightPanel::paintEvent(QPaintEvent *event)
 {
     QWidget::paintEvent(event);
     QPainter painter(this);
     const bool dark = DGuiApplicationHelper::instance()->themeType() == DGuiApplicationHelper::DarkType;
-    painter.fillRect(rect(), QColor(0, 0, 0, qRound(property("sidebarTint").toReal())));
     painter.fillRect(QRect(0, 0, 1, height()), dark ? QColor(255, 255, 255, 20) : QColor(0, 0, 0, 30));
 }

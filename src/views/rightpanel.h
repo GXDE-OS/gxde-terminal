@@ -6,7 +6,12 @@
 #ifndef RIGHTPANEL_H
 #define RIGHTPANEL_H
 
+#include <QVariant>
 #include <QWidget>
+
+namespace Dtk::Widget {
+class DBlurEffectWidget;
+}
 
 /*******************************************************************************
  1. @类名:    RightPanel
@@ -27,8 +32,26 @@ public:
      * @param event 隐藏事件
      */
     void hideEvent(QHideEvent *event) override;
+
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+
+private:
+    /**
+     * @brief 侧边栏被固定在深/浅色主题下的遮罩透明度
+     */
+    int backdropMaskAlpha() const;
+    /**
+     * @brief 按当前主题更新磨砂层的遮罩颜色与透明度
+     */
+    void updateBackdropBlur(const QVariant &alpha = QVariant());
+    /**
+     * @brief 让磨砂层跟随侧边栏大小
+     */
+    void resizeBackdropBlur();
+
+    Dtk::Widget::DBlurEffectWidget *m_backdropBlur = nullptr;
 
 public slots:
     /**
