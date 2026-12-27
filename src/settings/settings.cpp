@@ -54,6 +54,34 @@ bool isTerminalMonospace(const QFontDatabase &database, const QString &family) {
         return true;
     }
 
+    // Measuring every installed family here is far too expensive: each
+    // QFontMetricsF construction loads the face, and on a system with a few
+    // thousand fonts the whole list takes tens of seconds. Only probe families
+    // whose names advertise a monospace design; hintless families that fail
+    // Qt's fontconfig check are generally CJK/text fonts that the metrics
+    // probe used to misclassify as monospace. The fonts this check was added
+    // for (Noto Sans Mono CJK, Maple Mono NF CN, Hack, Iosevka, ...) carry
+    // such a hint.
+    static const QStringList nameHints = {
+        QStringLiteral("mono"), QStringLiteral("code"),
+        QStringLiteral("courier"), QStringLiteral("console"),
+        QStringLiteral("fixed"), QStringLiteral("typewriter"),
+        QStringLiteral("terminal"), QStringLiteral("hack"),
+        QStringLiteral("iosevka"), QStringLiteral("menlo"),
+        QStringLiteral("inconsolata"), QStringLiteral("cursor"),
+        QStringLiteral("ocr")
+    };
+    bool hinted = false;
+    for (const QString &hint : nameHints) {
+        if (family.contains(hint, Qt::CaseInsensitive)) {
+            hinted = true;
+            break;
+        }
+    }
+    if (!hinted) {
+        return false;
+    }
+
     const QFontMetricsF metrics{QFont(family)};
     const qreal width = metrics.horizontalAdvance(QLatin1Char('M'));
     if (width <= 0) {
@@ -1212,4 +1240,3 @@ bool Settings::OpacityCtrlAltScrollWheel()
     }
     return true; // 默认开启
 }
-

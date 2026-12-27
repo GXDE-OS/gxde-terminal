@@ -432,6 +432,7 @@ void Service::showSettingDialog(MainWindow *pOwner)
         // 重新加载shell配置数据
         qCDebug(mainprocess)<< "Reloading shell options";
         Settings::instance()->reloadShellOptions();
+        refreshGxdeSettingsTheme(m_settingDialog);
 
         // 重设当前弹窗的父窗口，在 DAbstractDialog / QDialog 的 show() / showEvent() 处理中，
         // 均含有关联父窗口的坐标计算，若不设置父控件，需单独计算显示坐标。setParent() 会重置Dialog标志，单独设置。

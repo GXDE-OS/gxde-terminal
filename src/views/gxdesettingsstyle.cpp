@@ -19,6 +19,7 @@
 #include <QScrollArea>
 #include <QStyleFactory>
 #include <QProxyStyle>
+#include <QListView>
 #include <QStyleOption>
 #include <QStyledItemDelegate>
 #include <QGraphicsOpacityEffect>
@@ -524,7 +525,21 @@ namespace {
 class SettingsStyle : public QProxyStyle
 {
 public:
-    explicit SettingsStyle(QStyle *base) : QProxyStyle(base) {}
+    SettingsStyle(const QString &baseName, QStyle *base)
+        : QProxyStyle(base), m_baseName(baseName) {}
+
+    void setBaseStyleName(const QString &name)
+    {
+        if (m_baseName == name)
+            return;
+        auto base = QStyleFactory::create(name);
+        if (!base)
+            base = QStyleFactory::create("Fusion");
+        if (!base)
+            return;
+        setBaseStyle(base);
+        m_baseName = name;
+    }
 
     void drawPrimitive(PrimitiveElement element, const QStyleOption *option,
                        QPainter *painter, const QWidget *widget = nullptr) const override
@@ -548,22 +563,34 @@ public:
                                        center + QPointF(halfWidth, -halfHeight)}));
         painter->restore();
     }
+
+private:
+    QString m_baseName;
 };
 
 void updateSettingsTheme(QWidget *dialog) {
+    const int currentTheme = int(DGuiApplicationHelper::instance()->themeType());
+    if (dialog->property("gxdeSettingsStyleInstalled").toBool()
+            && dialog->property("gxdeSettingsAppliedTheme").isValid()
+            && dialog->property("gxdeSettingsAppliedTheme").toInt() == currentTheme) {
+        return;
+    }
     const bool dark = DGuiApplicationHelper::instance()
         ->themeType() == DGuiApplicationHelper::DarkType;
 
     const QString styleName = dark ? "ddark2" : "dlight2";
-    auto style = dialog->findChild<QStyle *>(
-        styleName, Qt::FindDirectChildrenOnly);
+    auto existingStyle = dialog->findChild<QStyle *>(
+        "GxdeSettingsStyle", Qt::FindDirectChildrenOnly);
+    auto style = static_cast<SettingsStyle *>(existingStyle);
 
     if (!style) {
         auto base = QStyleFactory::create(styleName);
         if (!base) base = QStyleFactory::create("Fusion");
-        style = new SettingsStyle(base);
-        style->setObjectName(styleName);
+        style = new SettingsStyle(styleName, base);
+        style->setObjectName("GxdeSettingsStyle");
         style->setParent(dialog);
+    } else {
+        style->setBaseStyleName(styleName);
     }
 
     const QString text = dark ? "#dedede" : "#303030";
@@ -571,7 +598,8 @@ void updateSettingsTheme(QWidget *dialog) {
     const QString border = dark ? "#404040" : "#d4d4d4";
 
     QPalette palette = style->standardPalette();
-    palette.setColor(QPalette::Window, Qt::transparent);
+    auto blur = dialog->findChild<DBlurEffectWidget *>("GXDESettingsBlur");
+    palette.setColor(QPalette::Window, blur ? QColor(Qt::transparent) : QColor(background));
     palette.setColor(QPalette::Base, QColor(dark ? "#303030" : "#ffffff"));
     palette.setColor(QPalette::Button, QColor(dark ? "#353535" : "#eeeeee"));
     for (auto role : {QPalette::ButtonText, QPalette::WindowText,
@@ -587,44 +615,78 @@ void updateSettingsTheme(QWidget *dialog) {
         buttonBoxPalette->setObjectName("GXDESettingsButtonBoxPalette");
     }
     auto widgets = dialog->findChildren<QWidget *>();
-    widgets.prepend(dialog);
+    const bool firstInstall = !dialog->property("gxdeSettingsStyleInstalled").toBool();
+    if (firstInstall)
+        dialog->setStyle(style);
+    dialog->setPalette(palette);
     for (auto widget : widgets) {
         if (qobject_cast<QMenu *>(widget) || qobject_cast<DBlurEffectWidget *>(
                 widget)) {
             continue;
-    }
+        }
 
-        widget->setStyle(style);
+        // Reuse one proxy style instance and only switch its base style.
+        // Re-installing a style on every widget is very expensive and Qt does
+        // not inherit a newly set style to already-created children.
+        if (!widget->property("gxdeSettingsStyled").toBool()) {
+            widget->setStyle(style);
+            widget->setProperty("gxdeSettingsStyled", true);
+        }
 
         // Keep the patch above (the DButtonbox) on our palette after every repolish
         if (qobject_cast<DButtonBox *>(widget) || qobject_cast<DButtonBoxButton *>(widget)) {
             // DTK falls back to an 8px radius for non-DStyle styles; match DLight2/DDark2's frame
             widget->setProperty("_d_dtk_frameRadius", 4);
             buttonBoxPalette->apply(widget, palette);
-        } else {
+        } else if (widget->testAttribute(Qt::WA_SetPalette)
+                   && widget->palette() != palette) {
             widget->setPalette(palette);
         }
     }
+    dialog->setProperty("gxdeSettingsStyleInstalled", true);
 
-    auto blur = dialog->findChild<DBlurEffectWidget *>("GXDESettingsBlur");
     if (blur) {
         blur->setMaskColor(QColor(background));
         blur->setMaskAlpha(210);
     }
 
-    dialog->setAutoFillBackground(false);
-    dialog->setStyleSheet(QStringLiteral(
-        "QWidget[gxdeSettingsSurface=\"true\"] { background: %1; color: %2; }"
-        "QLabel { color: %2; background: transparent; }"
-        "QScrollArea, QWidget#SettingsContent, QWidget#RightFrame { background: transparent; border: none; }"
-        "QWidget#LeftFrame { background: transparent; border-right: 1px solid %3; }"
-        "QListView#NavigationBar { background: transparent; border: none; border-right: 1px solid %3; padding: 0; }"
-        "QComboBox, QSpinBox, QLineEdit { min-height: 22px; }"
-        // DLight2/DDark2 draw this label in their link color, unreadable on the checked fill.
-        "Dtk--Widget--DButtonBoxButton { color: %2; }"
-        "Dtk--Widget--DButtonBoxButton:checked { color: #ffffff; }")
-        .arg(blur ? QStringLiteral("transparent") : background, text, border));
-
+    dialog->setAutoFillBackground(!blur);
+    if (!firstInstall) {
+        // A QProxyStyle's base style change only takes effect on widgets that
+        // were polished with the old base; repolish them in place.
+        for (auto widget : widgets) {
+            if (qobject_cast<QMenu *>(widget) || qobject_cast<DBlurEffectWidget *>(widget))
+                continue;
+            QStyle *widgetStyle = widget->style();
+            widgetStyle->unpolish(widget);
+            widgetStyle->polish(widget);
+        }
+    }
+    if (firstInstall) {
+        dialog->setStyleSheet(QStringLiteral(
+            "QScrollArea, QWidget#SettingsContent, QWidget#RightFrame { background: transparent; border: none; }"
+            "QComboBox, QSpinBox, QLineEdit { min-height: 22px; }"));
+    }
+    // The previous dialog-wide theme stylesheet forced Qt to re-parse every
+    // descendant on each theme switch. Keep only the widgets whose geometry
+    // decorations need the changing colours.
+    if (auto left = dialog->findChild<QWidget *>("LeftFrame")) {
+        left->setStyleSheet(QStringLiteral(
+            "QWidget#LeftFrame { background: transparent; border-right: 1px solid %1; }")
+            .arg(border));
+    }
+    if (auto nav = dialog->findChild<QListView *>("NavigationBar")) {
+        nav->setStyleSheet(QStringLiteral(
+            "QListView#NavigationBar { background: transparent; border: none; border-right: 1px solid %1; padding: 0; }")
+            .arg(border));
+    }
+    // DLight2/DDark2 draw DButtonBoxButton in their link color, unreadable on
+    // the checked fill.
+    for (auto button : dialog->findChildren<DButtonBoxButton *>()) {
+        button->setStyleSheet(QStringLiteral(
+            "Dtk--Widget--DButtonBoxButton { color: %1; }"
+            "Dtk--Widget--DButtonBoxButton:checked { color: #ffffff; }").arg(text));
+    }
     for (auto label : dialog->findChildren<QLabel *>("ContentTitleText")) {
         label->setStyleSheet(QStringLiteral(
             "color: %1; background: transparent;").arg(text));
@@ -643,7 +705,14 @@ void updateSettingsTheme(QWidget *dialog) {
         area->viewport()->setAutoFillBackground(false);
     }
     dialog->update();
+    dialog->setProperty("gxdeSettingsAppliedTheme", currentTheme);
 }
+}
+
+void refreshGxdeSettingsTheme(QWidget *dialog)
+{
+    if (dialog)
+        updateSettingsTheme(dialog);
 }
 
 void applyGxdeSettingsStyle(QWidget *dialog) {
@@ -749,16 +818,11 @@ void applyGxdeSettingsStyle(QWidget *dialog) {
 }
 
 void applyGxdeDialogStyle(QWidget *dialog) {
-    dialog->setProperty("gxdeSettingsSurface", true);
     QFont font = dialog->font();
     font.setPixelSize(13);
     dialog->setFont(font);
     if (DWindowManagerHelper::instance()->hasBlurWindow()) {
         new SettingsBlur(dialog);
-    } else {
-        // Keep an opaque readable surface on platforms without compositor blur.
-        dialog->setStyleSheet(dialog->styleSheet() +
-            QStringLiteral("QWidget[gxdeSettingsSurface=\"true\"] { background: #252525; }"));
     }
 
     // A null window icon inherits QApplication's terminal icon. Use an
@@ -780,6 +844,9 @@ void applyGxdeDialogStyle(QWidget *dialog) {
     updateSettingsTheme(dialog);
     QObject::connect(DGuiApplicationHelper::instance(),
         &DGuiApplicationHelper::themeTypeChanged,
-        dialog, [dialog] { updateSettingsTheme(dialog); });
+        dialog, [dialog] {
+            if (dialog->isVisible())
+                updateSettingsTheme(dialog);
+        });
 
 }

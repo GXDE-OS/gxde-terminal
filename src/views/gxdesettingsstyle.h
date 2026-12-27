@@ -3,3 +3,4 @@
 class QWidget;
 void applyGxdeSettingsStyle(QWidget *dialog);
 void applyGxdeDialogStyle(QWidget *dialog);
+void refreshGxdeSettingsTheme(QWidget *dialog);
