@@ -1,3 +1,10 @@
+gxde-terminal (7.0.12-5) UNRELEASED; urgency=medium
+
+  * 为 gxde-terminal 重新声明 Provides: x-terminal-emulator，避免升级时
+    apt 改为拉取星火商店源里的第三方终端来满足终端虚拟包依赖
+
+ -- shenmo <shenmo@spark-app.store>  Sun, 27 Dec 2026 09:25:39 +0800
+
 gxde-terminal (7.0.12-4) UNRELEASED; urgency=medium
 
   * 修复远程管理、自定义命令等侧边栏只有半透明底色、背后的终端内容依旧
