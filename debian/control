@@ -37,6 +37,7 @@ Depends:
  libuchardet0 (>= 0.0.6),
  libchardet1
 Recommends: uos-reporter, deepin-event-log
+Provides: x-terminal-emulator
 Description: Terminal is an advanced terminal emulator with workspace, multiple
  windows, remote management, quake mode and other features.
  Terminal is a terminal emulator with simple interface, rich and powerful
