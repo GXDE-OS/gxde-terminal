@@ -238,10 +238,14 @@ void RightPanel::updateBackdropBlur(const QVariant &alpha)
     if (!m_backdropBlur)
         return;
 
-    // 遮罩颜色与原来的纯色 tint 一致，透明度沿用侧边栏的主题切换动画
-    m_backdropBlur->setMaskColor(QColor(Qt::black));
+    // 遮罩颜色与原来的纯色 tint 一致，透明度沿用侧边栏的主题切换动画。
+    // InWindowBlend 模式下 DBlurEffectWidget 不会把 setMaskAlpha() 应用到自定义
+    // 遮罩色，必须直接写入带透明度的颜色，否则遮罩始终是不透明白/黑色，
+    // 浅色主题下侧边栏会整块发黑。
     const qreal value = alpha.isNull() ? property("sidebarTint").toReal() : alpha.toReal();
-    m_backdropBlur->setMaskAlpha(static_cast<quint8>(qBound(0, qRound(value), 255)));
+    QColor maskColor(Qt::black);
+    maskColor.setAlpha(static_cast<quint8>(qBound(0, qRound(value), 255)));
+    m_backdropBlur->setMaskColor(maskColor);
 }
 
 void RightPanel::resizeBackdropBlur()
